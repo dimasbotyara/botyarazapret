@@ -1,61 +1,21 @@
-name: Test Strategies & Services
-
+name: tests
 on:
   pull_request:
     branches: [master]
-
+  push:
+    branches: [master]
 jobs:
-  #######################################################################
-  # Strategy tests (native Ubuntu)
-  #######################################################################
-  test-strategies:
+  unit:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nftables git
-
-      - name: Download dependencies
-        run: ./service.sh download-deps --default
-
-      - name: List available strategies
-        run: ./service.sh strategy list
-
-      - name: Run strategy tests
-        uses: nick-fields/retry@v3
+      - uses: actions/setup-python@v5
         with:
-          max_attempts: 3
-          timeout_minutes: 5
-          command: sudo ./ci/test_strategies.sh
-
-  #######################################################################
-  # Service tests (real init systems)
-  #######################################################################
-  test-service:
-    runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - init: systemd
-            type: native
-
-    steps:
-      - uses: actions/checkout@v4
-
-      ###################################################################
-      # Native systemd
-      ###################################################################
-      - name: Install dependencies (native)
-        if: matrix.type == 'native'
+          python-version: "3.12"
+      - name: Unit tests (stdlib only, no network/root needed)
+        run: python -m unittest discover -s tests -v
+      - name: CLI smoke
         run: |
-          sudo apt-get update
-          sudo apt-get install -y nftables git
-
-      - name: Run tests (native)
-        run: sudo ./ci/test_service.sh
+          python zapret.py --help
+          python zapret.py strategy list
+          python zapret.py presets list
