@@ -42,19 +42,29 @@ def main(argv=None) -> int:
     s = sub.add_parser("strategy"); s.add_argument("action", choices=["list"])
     sv = sub.add_parser("service"); sv.add_argument("action", choices=["install", "remove", "start", "stop", "restart", "status"])
     d = sub.add_parser("desktop"); d.add_argument("action", choices=["install", "remove"])
-    sub.add_parser("setup-permissions")
+    pm = sub.add_parser("setup-permissions"); pm.add_argument("action", nargs="?", choices=["status", "remove"], default="")
     ck = sub.add_parser("check", help="параллельная (asyncio) проверка доменов без стратегии")
     ck.add_argument("domains", nargs="*"); ck.add_argument("--quic", action="store_true")
     t = sub.add_parser("test", help="автоподбор стратегий по текущему пресету/выбору")
     t.add_argument("--preset", default=""); t.add_argument("--quic", action="store_true"); t.add_argument("--domains", nargs="*")
     pr = sub.add_parser("presets"); pr.add_argument("action", choices=["list"])
-    sub.add_parser("download", help="перекачать zapret-latest (только для обновления; при первом запуске качается само)")
+    dl = sub.add_parser("download", help="перекачать zapret-latest (только для обновления; при первом запуске качается само)")
+    dl.add_argument("-z", "--zapret-version", default="", help="latest, v72.9 (рекомендованная) или любой тег")
+    dl.add_argument("-s", "--strat-version", default="", help="коммит/тег стратегий Flowseal")
+    dl.add_argument("--default", action="store_true", help="рекомендованные версии (v72.9 + закреплённый коммит)")
+    dl.add_argument("--versions", action="store_true", help="показать доступные версии и выйти")
     args = p.parse_args(argv)
     cfg = AppConfig.load(); PATHS.ensure()
     if args.cmd is None:
         from .tui import run_tui; run_tui(); return 0
     if args.cmd == "download":
-        downloader.download_all(cfg.zapret_version, cfg.strategies_rev); print("Готово"); return 0
+        if args.versions:
+            print("nfqws:", ", ".join(downloader.list_zapret_versions()))
+            print("стратегии:", ", ".join(downloader.list_strategy_versions())); return 0
+        from .constants import STRATEGIES_REV, ZAPRET_RECOMMENDED_VERSION
+        version = ZAPRET_RECOMMENDED_VERSION if args.default else (args.zapret_version or cfg.zapret_version)
+        rev = STRATEGIES_REV if args.default else (args.strat_version or cfg.strategies_rev)
+        downloader.download_all(version, rev); print("Готово"); return 0
     if args.cmd == "strategy":
         print("\n".join(list_strategies())); return 0
     if args.cmd == "config":
@@ -83,7 +93,9 @@ def main(argv=None) -> int:
             target.unlink(missing_ok=True); print("Ярлык удалён")
         return 0
     if args.cmd == "setup-permissions":
-        print(services.setup_permissions()); return 0
+        print(services.permissions_status() if args.action == "status"
+              else services.remove_permissions() if args.action == "remove"
+              else services.setup_permissions()); return 0
     if args.cmd == "check":
         domains = [normalize_domain(d) for d in args.domains] or cfg.domains_for()
         for r in asyncio.run(check_domains(domains, timeout=cfg.timeout, concurrency=cfg.concurrency, check_quic=args.quic)):

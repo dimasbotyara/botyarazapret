@@ -164,8 +164,9 @@ def _settings_screen(ui: UI, cfg: AppConfig):
                                   f"GameFilter UDP: {'вкл' if cfg.gamefilterudp else 'выкл'}",
                                   f"Backend файрвола: {cfg.firewall_backend}",
                                   f"Параллельных проверок: {cfg.concurrency}",
-                                  f"Режим ipset: {ipset_mode()} (Enter — сменить)", "Назад"])
-        if i is None or i == 7: cfg.save(); return
+                                  f"Режим ipset: {ipset_mode()} (Enter — сменить)",
+                                  f"Версия nfqws при скачивании: {cfg.zapret_version}", "Назад"])
+        if i is None or i == 8: cfg.save(); return
         if i == 0:
             names = list_strategies()
             if not names: ui.message("Стратегий нет", ["Сначала скачайте zapret-latest"]); continue
@@ -185,6 +186,13 @@ def _settings_screen(ui: UI, cfg: AppConfig):
             v = ui.text_input("Сколько доменов проверять одновременно (1-64):", str(cfg.concurrency))
             if v and v.isdigit(): cfg.concurrency = min(64, max(1, int(v)))
         elif i == 6: cycle_ipset_mode()
+        elif i == 7:
+            j = ui.menu("Версия nfqws", ["latest (последняя)", "v72.9 (рекомендованная)", "Ввести тег вручную…"])
+            if j == 0: cfg.zapret_version = "latest"
+            elif j == 1: cfg.zapret_version = "v72.9"
+            elif j == 2:
+                v = ui.text_input("Тег zapret, например v72.9:", cfg.zapret_version)
+                if v: cfg.zapret_version = v
         cfg.save()
 
 def _check_screen(ui: UI, cfg: AppConfig):

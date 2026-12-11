@@ -109,3 +109,21 @@ python3 -m unittest discover -s tests -v   # только stdlib, сеть не 
 ---
 
 На базе [zapret](https://github.com/bol-van/zapret) (bol-van) и стратегий [Flowseal/zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube). Проверенные версии: nfqws — последний релиз bol-van/zapret (при желании закрепляется в конфиге), стратегии — коммит `ef19845a` Flowseal.
+
+## Аудит переезда с bash (что именно удалено и чем заменено)
+
+Ничего, кроме старого bash-кода и этого README, не удалено: `custom-strategies/*.bat`, `.github/ISSUE_TEMPLATE/*` и история git на месте. Соответствие старого новому:
+
+| Было (bash) | Стало (Python) |
+|---|---|
+| `service.sh` + `src/cli/*.sh` | `zapret.py` + `botyarazapret/cli.py`, `tui.py` |
+| `src/lib/common.sh` (парсер .bat, конфиг, стратегии) | `strategy.py`, `config.py` |
+| `src/lib/download.sh` (версии: latest/рекомендованная/вручную/из списка) | `downloader.py` + `zapret.py download [-z/-s/--default/--versions]`, выбор версии — в TUI «Настройки» |
+| `src/firewall-backends/*.sh` | `firewall.py` (nftables + iptables) |
+| `src/init-backends/*.sh` (systemd/OpenRC/runit/s6/dinit, детект по PID 1, logrotate у OpenRC, finish-файлы runit/s6) | `services.py` |
+| `src/lib/permissions.sh` (sudoers `/etc/sudoers.d/zapret`, doas.conf, `status`/`remove`, проверка visudo, правило для `pkill -f nfqws`) | `services.py`: `setup_permissions` / `remove_permissions` / `permissions_status`, CLI `setup-permissions [status|remove]` |
+| `src/lib/ipswitch.sh`, `src/rename_bat.sh` | `runner.py` (`ipset_mode`/`cycle_ipset_mode`), `strategy.transliterate_filename` |
+| `auto_tune.sh` / `auto_tune_youtube.sh` (для YouTube — проверка тела страницы и CDN) | `tester.py` + `checker.py` (та же проверка «youtube» в теле для youtube-доменов) |
+| `ci/test_*.sh` (интеграционные тесты стратегий/сервиса на живой системе) | `tests/` на unittest + workflow `.github/workflows/test-strategies.yml` |
+
+Сознательные отличия: ярлык `.desktop` теперь ставится **текущему пользователю** (`~/.local/share/applications`), а не всем в `/usr/share/applications`; интеграционный CI-тест с реальными nftables/systemd заменён юнит-тестами (живой тест сервиса требует root и реальной init-системы — гоняйте вручную: `sudo python3 zapret.py service install`).

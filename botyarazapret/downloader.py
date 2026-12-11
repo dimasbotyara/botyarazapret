@@ -85,3 +85,13 @@ def download_all(version="latest", strategies_rev="", progress=None, paths=PATHS
             shutil.copyfile(f, lists / name)
     if progress:
         progress("готово", 1, 1)
+
+
+def list_zapret_versions(limit=20) -> list[str]:
+    """Теги релизов bol-van/zapret, новые первыми (как git ls-remote --sort=-v:refname)."""
+    raw = _get(f"https://api.github.com/repos/{ZAPRET_REPO}/releases?per_page={limit}")
+    return [r["tag_name"] for r in json.loads(raw)]
+
+def list_strategy_versions(limit=20) -> list[str]:
+    raw = _get(f"https://api.github.com/repos/Flowseal/zapret-discord-youtube/tags?per_page={limit}")
+    return [r["name"] for r in json.loads(raw)]

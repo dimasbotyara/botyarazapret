@@ -47,3 +47,12 @@ class IpsetTest(unittest.TestCase):
             cycle_ipset_mode(paths); self.assertIn("None", ipset_mode(paths))
             cycle_ipset_mode(paths); self.assertIn("Any", ipset_mode(paths))
             cycle_ipset_mode(paths); self.assertIn("Loaded", ipset_mode(paths))
+
+class PermissionsTest(unittest.TestCase):
+    def test_rules_cover_old_set(self):
+        from botyarazapret.services import permissions_rules
+        sudoers, doas = permissions_rules("alice")
+        joined = "\n".join(sudoers + doas)
+        for needle in ("nft", "iptables", "ip6tables", "nfqws", "pkill"):
+            self.assertIn(needle, joined)
+        self.assertTrue(all(x.startswith("alice ") or x.startswith("permit nopass alice") for x in sudoers + doas))

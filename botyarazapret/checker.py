@@ -38,9 +38,14 @@ async def _check_one(target: str, timeout: float, sem: asyncio.Semaphore) -> Che
                    "Connection: close\r\n\r\n").encode()
             writer.write(req); await writer.drain()
             line = await asyncio.wait_for(reader.readline(), timeout)
-            writer.close(); await writer.wait_closed()
             status = int(line.split()[1]) if len(line.split()) > 1 else None
-            return CheckResult(target, status in ACCEPTABLE_HTTP, status)
+            ok = status in ACCEPTABLE_HTTP
+            # Порт check_youtube_main(): для YouTube одного кода мало — в теле должно быть "youtube"
+            if ok and "youtube." in host:
+                body = await asyncio.wait_for(reader.read(65536), timeout)
+                ok = b"youtube" in body.lower()
+            writer.close(); await writer.wait_closed()
+            return CheckResult(target, ok, status)
         except Exception as e:  # сеть/TLS/таймаут — просто "не работает"
             return CheckResult(target, False, None, error=type(e).__name__)
 
