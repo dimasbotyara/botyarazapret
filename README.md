@@ -121,7 +121,7 @@ python3 -m unittest discover -s tests -v   # только stdlib, сеть не 
 | `src/lib/download.sh` (версии: latest/рекомендованная/вручную/из списка) | `downloader.py` + `zapret.py download [-z/-s/--default/--versions]`, выбор версии — в TUI «Настройки» |
 | `src/firewall-backends/*.sh` | `firewall.py` (nftables + iptables) |
 | `src/init-backends/*.sh` (systemd/OpenRC/runit/s6/dinit, детект по PID 1, logrotate у OpenRC, finish-файлы runit/s6) | `services.py` |
-| `src/lib/permissions.sh` (sudoers `/etc/sudoers.d/zapret`, doas.conf, `status`/`remove`, проверка visudo, правило для `pkill -f nfqws`) | `services.py`: `setup_permissions` / `remove_permissions` / `permissions_status`, CLI `setup-permissions [status|remove]` |
+| `src/lib/permissions.sh` (sudoers `/etc/sudoers.d/botyarazapret` — у нас своё имя файла, легаси `/etc/sudoers.d/zapret` от bash-версии при настройке удаляется, doas.conf, `status`/`remove`, проверка visudo, правило для `pkill -f nfqws`) | `services.py`: `setup_permissions` / `remove_permissions` / `permissions_status`, CLI `setup-permissions [status|remove]` |
 | `src/lib/ipswitch.sh`, `src/rename_bat.sh` | `runner.py` (`ipset_mode`/`cycle_ipset_mode`), `strategy.transliterate_filename` |
 | `auto_tune.sh` / `auto_tune_youtube.sh` (для YouTube — проверка тела страницы и CDN) | `tester.py` + `checker.py` (та же проверка «youtube» в теле для youtube-доменов) |
 | `ci/test_*.sh` (интеграционные тесты стратегий/сервиса на живой системе) | `tests/` на unittest + workflow `.github/workflows/test-strategies.yml` |

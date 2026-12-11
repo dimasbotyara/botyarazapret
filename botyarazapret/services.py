@@ -112,7 +112,8 @@ def desktop_install(paths=PATHS) -> Path:
                       "Icon=network-workgroup\nTerminal=true\nCategories=Network;System;\nKeywords=zapret;youtube;discord;dpi;\n")
     return target
 
-SUDOERS_FILE = "/etc/sudoers.d/zapret"  # имя как в старой версии
+SUDOERS_FILE = "/etc/sudoers.d/botyarazapret"
+LEGACY_SUDOERS_FILE = "/etc/sudoers.d/zapret"  # имя из оригинального bash-порта, чистим при настройке
 DOAS_CONF = "/etc/doas.conf"
 
 def _cmd(name: str) -> str:
@@ -138,6 +139,8 @@ def setup_permissions(user: str = "") -> Path:
         firewall.run(["install", "-m", "644", str(tmp), DOAS_CONF], check=True)
         return Path(DOAS_CONF)
     sudoers, _ = permissions_rules(user)
+    if Path(LEGACY_SUDOERS_FILE).exists():
+        firewall.run(["rm", "-f", LEGACY_SUDOERS_FILE])
     _write(SUDOERS_FILE, "# Zapret Discord YouTube\n" + "\n".join(sudoers) + "\n", 0o440)
     if shutil.which("visudo"):  # как раньше: битый синтаксис — удаляем файл
         if firewall.run(["visudo", "-c", "-f", SUDOERS_FILE]).returncode != 0:
@@ -146,8 +149,9 @@ def setup_permissions(user: str = "") -> Path:
 
 def remove_permissions() -> str:
     removed = []
-    if Path(SUDOERS_FILE).exists():
-        firewall.run(["rm", "-f", SUDOERS_FILE]); removed.append(SUDOERS_FILE)
+    for f in (SUDOERS_FILE, LEGACY_SUDOERS_FILE):
+        if Path(f).exists():
+            firewall.run(["rm", "-f", f]); removed.append(f)
     if Path(DOAS_CONF).exists() and "Zapret Discord YouTube" in Path(DOAS_CONF).read_text():
         lines = [l for l in Path(DOAS_CONF).read_text().splitlines()
                  if "Zapret Discord YouTube" not in l and "permit nopass" not in l or "zapret" not in l.lower()]
@@ -156,7 +160,8 @@ def remove_permissions() -> str:
     return ", ".join(removed) or "настройки не найдены"
 
 def permissions_status() -> str:
-    out = [f"sudoers: {SUDOERS_FILE if Path(SUDOERS_FILE).exists() else 'не настроен'}"]
+    found = next((f for f in (SUDOERS_FILE, LEGACY_SUDOERS_FILE) if Path(f).exists()), None)
+    out = [f"sudoers: {found}" if found else "sudoers: не настроен"]
     has_doas = Path(DOAS_CONF).exists() and "Zapret Discord YouTube" in Path(DOAS_CONF).read_text()
     out.append(f"doas: {'настроен' if has_doas else 'не настроен'}")
     return "\n".join(out)

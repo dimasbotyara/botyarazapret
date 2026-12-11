@@ -56,3 +56,9 @@ class PermissionsTest(unittest.TestCase):
         for needle in ("nft", "iptables", "ip6tables", "nfqws", "pkill"):
             self.assertIn(needle, joined)
         self.assertTrue(all(x.startswith("alice ") or x.startswith("permit nopass alice") for x in sudoers + doas))
+
+class SudoersPathTest(unittest.TestCase):
+    def test_sudoers_file_name(self):
+        from botyarazapret.services import LEGACY_SUDOERS_FILE, SUDOERS_FILE
+        self.assertEqual(SUDOERS_FILE, "/etc/sudoers.d/botyarazapret")
+        self.assertEqual(LEGACY_SUDOERS_FILE, "/etc/sudoers.d/zapret")
