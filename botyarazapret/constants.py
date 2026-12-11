@@ -1,0 +1,11 @@
+SERVICE_NAME = "zapret_discord_youtube"
+REPO_URL = "https://github.com/Flowseal/zapret-discord-youtube"
+STRATEGIES_REV = "ef19845a801e4e743f7bdfdbd58f9745c6adbd60"  # проверенный коммит Flowseal
+ZAPRET_REPO = "bol-van/zapret"
+ZAPRET_RECOMMENDED_VERSION = "v72.9"
+NFT_TABLE, NFT_CHAIN, NFT_CHAIN_PRE = "inet zapretunix", "post", "pre"
+NFT_QUEUE_NUM, NFT_MARK, NFT_RULE_COMMENT = 220, "0x40000000", "Added by zapret script"
+IPT_CHAIN, IPT_CHAIN_REPLY, IPT_TABLE = "zapret", "reply", "mangle"
+GAME_FILTER_PORTS, GAME_FILTER_OFF_PORTS = "1024-65535", "12"
+IPSET_LOADED, IPSET_ANY, IPSET_NONE = "Loaded (Ipset + Lists)", "Any (Весь трафик)", "None (Только Lists)"
+ACCEPTABLE_HTTP = {200, 301, 302, 307, 308, 403, 404, 405}

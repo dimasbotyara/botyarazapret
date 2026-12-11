@@ -1,7 +1,9 @@
-zapret-latest
-user-lists
+__pycache__/
+*.pyc
+# Конфиги и данные живут в ~/.config и ~/.local/share — в репозитории им не место
 conf.env
-nfqws
-auto_tune_youtube_results.txt
 conf.env.backup
-auto_tune_results.txt
+nfqws
+zapret-latest/
+user-lists/
+auto_tune*_results.txt
