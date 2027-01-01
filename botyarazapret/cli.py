@@ -7,10 +7,10 @@ from __future__ import annotations
 import argparse, asyncio, sys
 from . import downloader, services
 from .checker import check_domains
-from .config import SERVICES, AppConfig, normalize_domain
+from .config import AppConfig, normalize_domain
 from .paths import PATHS
 from .runner import ZapretRunner
-from .strategy import list_strategies, normalize_strategy
+from .strategy import list_strategies, normalize_strategy, strategy_path
 from .tester import save_results, test_strategies
 
 def ensure_deps(cfg: AppConfig) -> bool:
@@ -69,7 +69,7 @@ def main(argv=None) -> int:
         print("\n".join(list_strategies())); return 0
     if args.cmd == "config":
         if args.action == "path": print(PATHS.config_file)
-        elif args.action == "show": print(PATHS.config_file.read_text() if PATHS.config_file.exists() else "конфига ещё нет, он создастся при первом запуске")
+        elif args.action == "show": print(PATHS.config_file.read_text(encoding="utf-8") if PATHS.config_file.exists() else "конфига ещё нет, он создастся при первом запуске")
         else:
             name = normalize_strategy(args.values[0]) if args.values else None
             if not name: print("Несуществующая стратегия"); return 1
@@ -82,15 +82,24 @@ def main(argv=None) -> int:
     if args.cmd == "kill":
         ZapretRunner(cfg).stop(); print("Остановлено"); return 0
     if args.cmd == "service":
-        print(services.service_status() if args.action == "status" else (services.install_service() if args.action == "install" else services.service_action(args.action) and "ok"))
+        if args.action == "status":
+            print(services.service_status())
+            return 0
+        if args.action == "install":
+            print(services.install_service())
+            return 0
+        result = services.service_action(args.action)
+        returncode = getattr(result, "returncode", 0)
+        if returncode:
+            print(getattr(result, "stderr", "") or "Команда сервиса не выполнена", file=sys.stderr)
+            return returncode
+        print("ok")
         return 0
     if args.cmd == "desktop":
-        if args.action == "install": print(services.desktop_install())
+        if args.action == "install":
+            print(services.desktop_install())
         else:
-            from pathlib import Path as _P
-            f = services.desktop_install.__wrapped__ if False else None
-            target = _P.home() / ".local/share/applications/zapret-discord-youtube.desktop"
-            target.unlink(missing_ok=True); print("Ярлык удалён")
+            print(f"Ярлык удалён: {services.desktop_remove()}")
         return 0
     if args.cmd == "setup-permissions":
         print(services.permissions_status() if args.action == "status"
@@ -98,29 +107,60 @@ def main(argv=None) -> int:
               else services.setup_permissions()); return 0
     if args.cmd == "check":
         domains = [normalize_domain(d) for d in args.domains] or cfg.domains_for()
+        if not domains:
+            print("Нет доменов для проверки", file=sys.stderr)
+            return 1
         for r in asyncio.run(check_domains(domains, timeout=cfg.timeout, concurrency=cfg.concurrency, check_quic=args.quic)):
             print(f"{r.mark} [{r.proto}] {r.domain} HTTP {r.status or '—'} {r.error}")
         return 0
     if args.cmd in ("run", "daemon"):
         if not ensure_deps(cfg): return 1
         if getattr(args, "strategy", None):
-            cfg.strategy = normalize_strategy(args.strategy) or args.strategy
+            name = normalize_strategy(args.strategy)
+            if name is None and strategy_path(args.strategy, PATHS) is not None:
+                name = args.strategy
+            if name is None:
+                print(f"Несуществующая стратегия: {args.strategy}", file=sys.stderr)
+                return 1
+            cfg.strategy = name
             cfg.interface, cfg.gamefiltertcp, cfg.gamefilterudp = args.interface, args.gt, args.gu
             if args.firewall_backend: cfg.firewall_backend = args.firewall_backend
             cfg.save()
-        runner = ZapretRunner(cfg); runner.start()
-        print("zapret запущен. Ctrl+C — остановить…")
+        runner = ZapretRunner(cfg)
+        runner.start()
         try:
             import time
-            while True: time.sleep(3600)
+            # nfqws daemonizes and writes its pidfile asynchronously.  Wait
+            # briefly for it, then supervise the actual process instead of
+            # sleeping forever after it has exited.
+            deadline = time.monotonic() + 5
+            while not runner.is_running() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if not runner.is_running():
+                runner.stop()
+                print("nfqws не запустился или завершился сразу после старта", file=sys.stderr)
+                return 1
+            print("zapret запущен. Ctrl+C — остановить…")
+            while runner.is_running():
+                time.sleep(1)
+            runner.stop()
+            print("nfqws неожиданно завершился", file=sys.stderr)
+            return 1
         except KeyboardInterrupt:
-            runner.stop(); print("\nОстановлено")
-        return 0
+            runner.stop()
+            print("\nОстановлено")
+            return 0
     if args.cmd == "test":
+        preset = next((x for x in cfg.presets if x["name"] == args.preset), None)
+        if args.preset and preset is None:
+            print(f"Несуществующий пресет: {args.preset}", file=sys.stderr)
+            return 1
+        domains = args.domains or (cfg.domains_for_preset(preset) if preset else cfg.domains_for())
+        if not domains:
+            print("Нет доменов для теста", file=sys.stderr)
+            return 1
         if not ensure_deps(cfg): return 1
-        preset = next((x for x in cfg.presets if x["name"] == args.preset), {})
-        domains = args.domains or cfg.domains_for(preset.get("services") if preset else None)
-        results = asyncio.run(test_strategies(cfg, domains, check_quic=args.quic or bool(preset.get("check_quic")),
+        results = asyncio.run(test_strategies(cfg, domains, check_quic=args.quic or bool(preset and preset.get("check_quic")),
                               progress=lambda i, n, name: print(f"[{i}/{n}] {name}")))
         for r in results: print(("✓ " if r.works else "✗ ") + r.strategy + (f" ({r.error})" if r.error else ""))
         print("Результаты:", save_results(results, args.preset))

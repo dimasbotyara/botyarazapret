@@ -61,7 +61,7 @@ python3 zapret.py
 
 - время проверки стратегии ≈ время **самого медленного** домена, а не сумма всех;
 - TCP/TLS-проверка — чистый stdlib (`asyncio.open_connection`), внешних зависимостей нет;
-- QUIC/HTTP3 (для пресета YouTube+Discord) — через `curl --http3`, если он собран с поддержкой HTTP/3, запускается как асинхронный подпроцесс; если нет — помечается как пропущенный.
+- QUIC/HTTP3 (для пресета YouTube+Discord) — через `curl --http3`, если он собран с поддержкой HTTP/3, запускается как асинхронный подпроцесс; если нет — помечается как пропущенный и не считается неудачей автоподбора.
 
 Сами стратегии по-прежнему перебираются **последовательно**: две стратегии одновременно включить нельзя, nfqws и правила файрвола конфликтовали бы.
 
@@ -96,6 +96,8 @@ python3 zapret.py setup-permissions                 # sudoers NOPASSWD для nf
 python3 zapret.py download                          # только перекачать zapret-latest вручную
 ```
 
+`run` и `daemon` контролируют pidfile `nfqws`: при неожиданном завершении процесса команда завершается с ошибкой, а systemd может перезапустить сервис. Остановка использует pidfile и не ищет посторонние процессы по подстроке в их командной строке.
+
 > Миграция со старой версии: `./service.sh download-deps --default` → просто `python3 zapret.py` (предложит скачать само); `./service.sh …` → `python3 zapret.py …`; `conf.env` в корне → `~/.config/botyarazapret/config.json` (создастся при первом запуске, старые значения перенесите через меню «Настройки»).
 
 ## Разработка
@@ -121,7 +123,7 @@ python3 -m unittest discover -s tests -v   # только stdlib, сеть не 
 | `src/lib/download.sh` (версии: latest/рекомендованная/вручную/из списка) | `downloader.py` + `zapret.py download [-z/-s/--default/--versions]`, выбор версии — в TUI «Настройки» |
 | `src/firewall-backends/*.sh` | `firewall.py` (nftables + iptables) |
 | `src/init-backends/*.sh` (systemd/OpenRC/runit/s6/dinit, детект по PID 1, logrotate у OpenRC, finish-файлы runit/s6) | `services.py` |
-| `src/lib/permissions.sh` (sudoers `/etc/sudoers.d/botyarazapret` — у нас своё имя файла, легаси `/etc/sudoers.d/zapret` от bash-версии при настройке удаляется, doas.conf, `status`/`remove`, проверка visudo, правило для `pkill -f nfqws`) | `services.py`: `setup_permissions` / `remove_permissions` / `permissions_status`, CLI `setup-permissions [status|remove]` |
+| `src/lib/permissions.sh` (sudoers `/etc/sudoers.d/botyarazapret` — у нас своё имя файла, легаси `/etc/sudoers.d/zapret` от bash-версии при настройке удаляется, doas.conf, `status`/`remove`, проверка visudo, pidfile + точечное завершение `nfqws`) | `services.py`: `setup_permissions` / `remove_permissions` / `permissions_status`, CLI `setup-permissions [status|remove]` |
 | `src/lib/ipswitch.sh`, `src/rename_bat.sh` | `runner.py` (`ipset_mode`/`cycle_ipset_mode`), `strategy.transliterate_filename` |
 | `auto_tune.sh` / `auto_tune_youtube.sh` (для YouTube — проверка тела страницы и CDN) | `tester.py` + `checker.py` (та же проверка «youtube» в теле для youtube-доменов) |
 | `ci/test_*.sh` (интеграционные тесты стратегий/сервиса на живой системе) | `tests/` на unittest + workflow `.github/workflows/test-strategies.yml` |

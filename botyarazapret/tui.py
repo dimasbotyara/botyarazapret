@@ -1,12 +1,12 @@
 """Curses-интерфейс: цвета, меню, чекбоксы сервисов, свои домены, пресеты, автозагрузка zapret-latest."""
 from __future__ import annotations
-import asyncio, curses, time
+import asyncio, curses
 from . import downloader, services
 from .checker import check_domains
 from .config import SERVICES, AppConfig, normalize_domain
 from .paths import PATHS
 from .runner import ZapretRunner, cycle_ipset_mode, ipset_mode
-from .strategy import list_strategies, strategy_path
+from .strategy import list_strategies
 from .tester import save_results, test_strategies
 
 class UI:
@@ -22,6 +22,8 @@ class UI:
 
     def draw(self, title, lines, sel=0, hint="↑/↓ — выбор • Enter — открыть • q — назад"):
         s = self.s; s.erase(); h, w = s.getmaxyx()
+        if h < 2 or w < 2:
+            return
         s.addstr(0, 0, " ZAPRET • Discord / YouTube ".ljust(min(w - 1, 60)), self.SEL | curses.A_BOLD)
         s.addstr(1, 0, title[:w - 1], self.C | curses.A_BOLD)
         for i, line in enumerate(lines[:h - 5]):
@@ -35,6 +37,8 @@ class UI:
         s.refresh()
 
     def menu(self, title, items) -> int | None:
+        if not items:
+            return None
         sel = 0
         while True:
             self.draw(title, items, sel)
@@ -45,6 +49,8 @@ class UI:
             elif k in (curses.KEY_ENTER, 10, 13): return sel
 
     def checkboxes(self, title, items, checked: set[int]) -> set[int] | None:
+        if not items:
+            return set(checked)
         sel = 0
         while True:
             lines = [f"[{'✓' if i in checked else ' '}] {t}" for i, t in enumerate(items)]
@@ -149,11 +155,16 @@ def _presets_screen(ui: UI, cfg: AppConfig):
             continue
         p = cfg.presets[i]
         act = ui.menu(f"Пресет «{p['name']}»", ["Использовать для теста", "Сделать текущим выбором", "Удалить", "Назад"])
-        if act == 0:
-            cfg.selected_services, cfg.custom_domains = list(p.get("services", [])), list(p.get("domains", [])) or cfg.custom_domains
-            cfg.save(); _test_screen(ui, cfg, preset=p)
-        elif act == 1:
-            cfg.selected_services = list(p.get("services", [])); cfg.save()
+        if act in (0, 1):
+            cfg.selected_services = list(p.get("services", []))
+            preset_domains = list(p.get("domains", []))
+            # An entirely empty preset means "only custom domains" and keeps
+            # the current custom list.  Other presets are exact selections.
+            if cfg.selected_services or preset_domains:
+                cfg.custom_domains = [normalize_domain(d) for d in preset_domains if normalize_domain(d)]
+            cfg.save()
+            if act == 0:
+                _test_screen(ui, cfg, preset=p)
         elif act == 2:
             cfg.presets.pop(i); cfg.save()
 
@@ -204,8 +215,7 @@ def _check_screen(ui: UI, cfg: AppConfig):
 
 def _test_screen(ui: UI, cfg: AppConfig, preset=None):
     p = preset or {}
-    domains = cfg.domains_for(p.get("services"), None)
-    domains += [d for d in p.get("domains", []) if d not in domains]
+    domains = cfg.domains_for_preset(p) if p else cfg.domains_for()
     if not domains: ui.message("Нет доменов для теста", ["Выберите сервисы/домены в меню"]); return
     lines = ["Тестирую стратегии… домены внутри стратегии — параллельно (asyncio)"]
     ui.draw("Автоподбор стратегий", lines, -1, "Ctrl+C в терминале — прервать")
@@ -222,7 +232,15 @@ def _service_screen(ui: UI, cfg: AppConfig):
     i = ui.menu(f"Системный сервис ({services.service_status()})",
                 ["Установить и запустить", "Старт", "Стоп", "Перезапуск", "Удалить", "Ярлык в меню приложений", "Работа без пароля (sudoers)", "Назад"])
     if i == 0: ui.message("Сервис", [f"Установлен ({services.install_service()})"])
-    elif i in (1, 2, 3): services.service_action(["start", "stop", "restart"][i - 1]); ui.message("Сервис", ["Команда выполнена"])
-    elif i == 4: services.remove_service(); ui.message("Сервис", ["Удалён"])
+    elif i in (1, 2, 3):
+        result = services.service_action(["start", "stop", "restart"][i - 1])
+        if getattr(result, "returncode", 0):
+            raise RuntimeError(getattr(result, "stderr", "") or "Команда сервиса не выполнена")
+        ui.message("Сервис", ["Команда выполнена"])
+    elif i == 4:
+        result = services.remove_service()
+        if getattr(result, "returncode", 0):
+            raise RuntimeError(getattr(result, "stderr", "") or "Не удалось удалить сервис")
+        ui.message("Сервис", ["Удалён"])
     elif i == 5: ui.message("Ярлык создан", [str(services.desktop_install())])
     elif i == 6: ui.message("sudoers", [str(services.setup_permissions())])
