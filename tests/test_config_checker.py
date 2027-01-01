@@ -1,21 +1,31 @@
-import asyncio, http.server, json, os, sys, tempfile, threading, unittest
+import http.server, os, sys, tempfile, threading, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 class ConfigTest(unittest.TestCase):
     def test_config_roundtrip_in_xdg_dir(self):
+        import importlib
+        import botyarazapret.paths as paths_mod
+        import botyarazapret.config as cfg_mod
+        previous = os.environ.get("BOTYARAZAPRET_CONFIG_HOME")
         with tempfile.TemporaryDirectory() as td:
-            os.environ["BOTYARAZAPRET_CONFIG_HOME"] = td
-            import importlib, botyarazapret.paths as paths_mod
-            importlib.reload(paths_mod)
-            import botyarazapret.config as cfg_mod
-            cfg_mod.PATHS = paths_mod.Paths()
-            cfg = cfg_mod.AppConfig(strategy="general.bat", custom_domains=["Example.COM/path"])
-            cfg.save(cfg_mod.PATHS.config_file)
-            loaded = cfg_mod.AppConfig.load(cfg_mod.PATHS.config_file)
-            self.assertEqual(loaded.strategy, "general.bat")
-            self.assertIn("youtube.com", " ".join(loaded.domains_for(["youtube"])))
-            self.assertTrue(loaded.presets)  # встроенные пресеты на месте
+            try:
+                os.environ["BOTYARAZAPRET_CONFIG_HOME"] = td
+                importlib.reload(paths_mod)
+                cfg_mod.PATHS = paths_mod.Paths()
+                cfg = cfg_mod.AppConfig(strategy="general.bat", custom_domains=["Example.COM/path"])
+                cfg.save(cfg_mod.PATHS.config_file)
+                loaded = cfg_mod.AppConfig.load(cfg_mod.PATHS.config_file)
+                self.assertEqual(loaded.strategy, "general.bat")
+                self.assertIn("youtube.com", " ".join(loaded.domains_for(["youtube"])))
+                self.assertTrue(loaded.presets)  # встроенные пресеты на месте
+            finally:
+                if previous is None:
+                    os.environ.pop("BOTYARAZAPRET_CONFIG_HOME", None)
+                else:
+                    os.environ["BOTYARAZAPRET_CONFIG_HOME"] = previous
+                importlib.reload(paths_mod)
+                cfg_mod.PATHS = paths_mod.Paths()
 
 class CheckerTest(unittest.TestCase):
     def test_domains_checked_in_parallel(self):
@@ -26,8 +36,11 @@ class CheckerTest(unittest.TestCase):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         from botyarazapret.checker import check_domains_sync
         urls = [f"http://127.0.0.1:{port}/" for _ in range(8)]
-        results = check_domains_sync(urls, timeout=3, concurrency=8)
-        srv.shutdown()
+        try:
+            results = check_domains_sync(urls, timeout=3, concurrency=8)
+        finally:
+            srv.shutdown()
+            srv.server_close()
         self.assertEqual(len(results), 8); self.assertTrue(all(r.ok for r in results))
     def test_bad_domain_fails_fast(self):
         from botyarazapret.checker import check_domains_sync

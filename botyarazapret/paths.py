@@ -16,6 +16,7 @@ class Paths:
         self.config_file = self.config_dir / "config.json"
         self.repo_dir = self.data_dir / "zapret-latest"      # скачанные стратегии Flowseal
         self.nfqws = self.data_dir / "nfqws"
+        self.pid_file = self.data_dir / "nfqws.pid"
         self.user_lists_dir = self.data_dir / "user-lists"
         self.results_dir = self.data_dir / "results"
         self.custom_strategies_dir = PROJECT_ROOT / "custom-strategies"

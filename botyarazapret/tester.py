@@ -21,6 +21,7 @@ class StrategyResult:
     passed: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     error: str = ""
+    skipped: list[str] = field(default_factory=list)
     @property
     def works(self) -> bool: return not self.failed and not self.error and bool(self.passed)
 
@@ -28,7 +29,7 @@ async def test_strategies(cfg: AppConfig, domains, *, check_quic=False, strategi
                           progress=None, paths=PATHS) -> list[StrategyResult]:
     runner = ZapretRunner(cfg, paths)
     results: list[StrategyResult] = []
-    names = strategies or list_strategies(paths)
+    names = list_strategies(paths) if strategies is None else list(strategies)
     try:
         for i, name in enumerate(names, 1):
             if progress:
@@ -40,8 +41,11 @@ async def test_strategies(cfg: AppConfig, domains, *, check_quic=False, strategi
                 checks = await check_domains(domains, timeout=cfg.timeout,
                                               concurrency=cfg.concurrency, check_quic=check_quic)
                 for c in checks:
-                    (res.passed if c.ok else res.failed).append(
-                        c.domain if c.proto == "tcp" else f"{c.domain} (QUIC)")
+                    label = c.domain if c.proto == "tcp" else f"{c.domain} (QUIC)"
+                    if getattr(c, "skipped", False):
+                        res.skipped.append(label)
+                    else:
+                        (res.passed if c.ok else res.failed).append(label)
             except Exception as e:
                 res.error = str(e)
             finally:
@@ -60,6 +64,6 @@ def save_results(results, preset_name="", paths=PATHS) -> "object":
         "date": datetime.now().isoformat(timespec="seconds"), "preset": preset_name,
         "working": [r.strategy for r in results if r.works],
         "results": [{"strategy": r.strategy, "works": r.works, "passed": r.passed,
-                     "failed": r.failed, "error": r.error} for r in results],
+                     "failed": r.failed, "skipped": getattr(r, "skipped", []), "error": r.error} for r in results],
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
